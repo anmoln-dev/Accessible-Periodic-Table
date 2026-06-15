@@ -393,7 +393,40 @@ def get_period_group(el):
     group = "Lanthanide" if el['row'] == 9 else ("Actinide" if el['row'] == 10 else str(el['col']))
     return period, group
 
+def search_element(query):
+    """Searches for an element by atomic number, symbol, or name."""
+    query = query.strip().lower()
+    if not query:
+        return None
+    
+    # 1. Try atomic number
+    try:
+        num = int(query)
+        for el in elements:
+            if el["num"] == num:
+                return el
+    except ValueError:
+        pass
+    
+    # 2. Try exact symbol (case-insensitive)
+    for el in elements:
+        if el["sym"].lower() == query:
+            return el
+            
+    # 3. Try exact name (case-insensitive)
+    for el in elements:
+        if el["name"].lower() == query:
+            return el
+            
+    # 4. Try partial name match
+    for el in elements:
+        if query in el["name"].lower():
+            return el
+            
+    return None
+
 def speak_element(speech, el, transition=None):
+
 
     """Speaks the element, optionally preceded by a transition message."""
     spaced_sym = ' '.join(el['sym'])
@@ -419,7 +452,7 @@ def voice_selection_menu(speech):
         os.system('cls' if os.name == 'nt' else 'clear')
         print("\033[1;36m" + "="*60 + "\033[0m")
         print(" \033[1;33;40mVOICE SELECTION\033[0m")
-        print(" \033[37mUse Arrow Keys (↑, ↓) to browse, ENTER to select.\033[0m")
+        print(" \033[37mUse Arrow Keys (Up, Down) to browse, ENTER to select.\033[0m")
         print("\033[1;36m" + "="*60 + "\033[0m\n")
         
         for i, voice_name in enumerate(voices):
@@ -441,6 +474,83 @@ def voice_selection_menu(speech):
             elif event.name == 'enter':
                 speech.set_voice(selected_idx)
                 return
+
+def search_menu(speech, current_element):
+    """Interactive search menu to find an element by name or atomic number."""
+    import keyboard
+    
+    os.system('cls' if os.name == 'nt' else 'clear')
+    print("\033[1;36m" + "="*60 + "\033[0m")
+    print(" \033[1;33;40mSEARCH ELEMENT\033[0m")
+    print(" \033[37mSearch by name or atomic number. Press ENTER to search, ESC to cancel.\033[0m")
+    print("\033[1;36m" + "="*60 + "\033[0m\n")
+    
+    query = ""
+    sys.stdout.write(" Search: ")
+    sys.stdout.flush()
+    
+    speech.speak("Type to search")
+    
+    while True:
+        event = keyboard.read_event()
+        if event.event_type == keyboard.KEY_DOWN:
+            if event.name == 'esc':
+                return current_element
+            elif event.name == 'enter':
+                sys.stdout.write("\n")
+                break
+            elif event.name == 'backspace':
+                if query:
+                    char_to_delete = query[-1]
+                    query = query[:-1]
+                    sys.stdout.write('\b \b')
+                    sys.stdout.flush()
+                    if char_to_delete.isupper():
+                        speech.speak(f"cap {char_to_delete} deleted")
+                    else:
+                        speech.speak(f"{char_to_delete} deleted")
+            elif len(event.name) == 1:
+                char = event.name
+                query += char
+                sys.stdout.write(char)
+                sys.stdout.flush()
+                if char.isupper():
+                    speech.speak(f"cap {char}")
+                else:
+                    speech.speak(char)
+
+    if not query:
+        return current_element
+
+    # 1. Try search by atomic number (exact match)
+    if query.isdigit():
+        num = int(query)
+        for el in elements:
+            if el["num"] == num:
+                return el
+
+    # 2. Try search by symbol or name (exact match first, then partial)
+    query_lower = query.lower()
+    best_match = None
+    
+    for el in elements:
+        name_lower = el["name"].lower()
+        sym_lower = el["sym"].lower()
+        
+        if query_lower == name_lower or query_lower == sym_lower:
+            return el
+        
+        if query_lower in name_lower or query_lower in sym_lower:
+            if best_match is None or len(name_lower) < len(best_match["name"].lower()):
+                best_match = el
+                
+    if best_match:
+        return best_match
+
+    # No match found
+    speech.speak("No element found")
+    time.sleep(1.0)
+    return current_element
 
 def main():
     import keyboard
@@ -491,11 +601,22 @@ def main():
             elif event.name == 'g':
                 _, group = get_period_group(current_element)
                 speech.speak(f"Group {group}")
+
             elif event.name == 'p':
                 period, _ = get_period_group(current_element)
                 speech.speak(f"Period {period}")
             elif event.name == 'z':
                 speech.speak(f"Atomic number {current_element['num']}")
+            elif event.name == '/':
+                # Open search menu
+                new_el = search_menu(speech, current_element)
+                if new_el != current_element:
+                    current_element = new_el
+                    draw_table(current_element)
+                    speak_element(speech, current_element, "Found")
+                else:
+                    # Just redraw if no change or cancelled
+                    draw_table(current_element)
 
     # Clean up hooks
     try:
